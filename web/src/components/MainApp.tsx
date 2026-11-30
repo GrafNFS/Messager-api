@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { MessageSquare, Users, User, LogOut, Wifi, WifiOff } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
-import MessageComposer from './MessageComposer';
+import { MessageComposer } from './MessageComposer';
 
 interface MainAppProps {
   userId: string;
@@ -81,7 +81,6 @@ export default function MainApp({ userId, username, onLogout }: MainAppProps) {
               <h3 className="text-sm font-semibold text-gray-700 mb-2">
                 Входящие сообщения ({messages.length})
               </h3>
-              <MessageComposer />
               {messages.length === 0 ? (
                 <div className="text-center py-8 text-gray-500">
                   <MessageSquare size={40} className="mx-auto mb-2 opacity-40" />
@@ -146,6 +145,7 @@ export default function MainApp({ userId, username, onLogout }: MainAppProps) {
             <div className="mt-4 text-xs text-gray-500">
               {isConnected ? '✅ Подключено к серверу' : '⏳ Подключение...'}
             </div>
+            <MessageComposer to={''} />
           </div>
         </div>
       </div>

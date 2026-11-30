@@ -4,9 +4,16 @@ let dbPromise: Promise<IDBPDatabase> | null = null;
 
 export function getDB() {
   if (!dbPromise) {
-    dbPromise = openDB('ig-messenger-crypto', 1, {
-      upgrade(db) {
-        db.createObjectStore('crypto_keys', { keyPath: 'key' });
+    dbPromise = openDB('ig-messenger-crypto', 2, {
+      upgrade(db, oldVersion) {
+        // Версия 1: crypto_keys
+        if (oldVersion < 1) {
+          db.createObjectStore('crypto_keys', { keyPath: 'key' });
+        }
+        // Версия 2: signal_protocol (для Signal Protocol ключей)
+        if (oldVersion < 2) {
+          db.createObjectStore('signal_protocol', { keyPath: 'key' });
+        }
       },
     });
   }
