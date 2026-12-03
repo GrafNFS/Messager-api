@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback, type React
 import { io, type Socket } from 'socket.io-client';
 import { getOrCreateDeviceId } from '../utils/deviceId';
 import { WebCryptoManager, type DeviceKeysBundle } from '../crypto/WebCryptoManager';
-import { toBase64, fromBase64 } from '../crypto/db';
+import { fromBase64 } from '../crypto/db';
 
 export interface DecryptedMessage {
   from: string;
