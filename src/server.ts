@@ -348,6 +348,7 @@ export const startServer = (port: number) => {
         socket.emit('private_message', {
           from: m.senderId,
           fromDeviceId,
+          fromIdentityKey: p.identityKey,
           payload: { type: entry.type, data: entry.data },
           messageId: m.id,
           timestamp: m.timestamp.getTime(),
@@ -397,7 +398,7 @@ export const startServer = (port: number) => {
             const dev = deviceIdToInt((s?.data.deviceId as string) || '1'); 
             const entry = list.find((x: any) => x.deviceId === dev);
             if (entry && s) {
-              s.emit('private_message', { from, fromDeviceId: p?.fromDeviceId || '1', payload: { type: entry.type, data: entry.data }, messageId, timestamp: ts });
+              s.emit('private_message', { from, fromDeviceId: p?.fromDeviceId || '1', fromIdentityKey: p.identityKey, payload: { type: entry.type, data: entry.data }, messageId, timestamp: ts });
             }
           }
           if (!existing.deliveredAt) {
