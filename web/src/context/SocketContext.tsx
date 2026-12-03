@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback, type React
 import { io, type Socket } from 'socket.io-client';
 import { getOrCreateDeviceId } from '../utils/deviceId';
 import { WebCryptoManager, type DeviceKeysBundle } from '../crypto/WebCryptoManager';
+import { toBase64, fromBase64 } from '../crypto/db';
 
 export interface DecryptedMessage {
   from: string;
@@ -43,34 +44,25 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     manager.initialize().then(async (bundle) => {
       console.log('✅ Crypto initialized, deviceId:', deviceId);
 
-      // Загружаем ключи на сервер (signedPreKeySig уже настоящая подпись из libsignal)
-      const payload = {
-        deviceId: bundle.deviceId,
-        identityKey: bundle.identityKey,
-        signedPreKeyId: bundle.signedPreKeyId,
-        signedPreKeyPublic: bundle.signedPreKeyPublic,
-        signedPreKeySig: bundle.signedPreKeySig,
-        oneTimeKeys: bundle.oneTimeKeys,
-        registrationId: bundle.registrationId,
-      };
-
-      console.log('📤 Uploading keys payload:', payload);
-
+      // Загружаем ключи на сервер
       const resp = await fetch('/api/keys/upload', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          deviceId: bundle.deviceId,
+          identityKey: bundle.identityKey,
+          preKey: bundle.preKey,
+          preKeyId: bundle.preKeyId,
+        }),
       });
 
       if (!resp.ok) {
-        const errText = await resp.text();
-        console.error('❌ Failed to upload keys:', resp.status, errText);
+        console.error('❌ Failed to upload keys:', await resp.text());
       } else {
-        const result = await resp.json();
-        console.log('✅ Keys uploaded successfully:', result);
+        console.log('✅ Keys uploaded');
       }
     }).catch(err => console.error('❌ Crypto init failed:', err));
 
@@ -104,13 +96,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     newSocket.on('private_message', async (data: any) => {
       try {
-        // data.payload = {type, data} — entry уже выбран сервером под это устройство
-        const text = await manager.decrypt(
-          data.from,
-          data.fromDeviceId || 1,
-          data.payload.type,
-          data.payload.data
-        );
+        if (!manager) return;
+        // data.payload.data = encrypted, data.fromIdentityKey = sender's identity key
+        const sharedSecret = manager.computeSharedSecret(fromBase64(data.fromIdentityKey));
+        const text = manager.decrypt(sharedSecret, data.payload.data);
         setMessages(prev => [...prev, {
           from: data.from,
           fromDeviceId: data.fromDeviceId || '1',
@@ -136,17 +125,24 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     if (!crypto || !socket?.connected) return false;
     try {
       const token = localStorage.getItem('auth_token');
-
-      // Получаем бандлы всех устройств получателя
-      const devicesResp = await fetch(`/api/keys/${to}`, {
+      
+      // Получаем ключи устройств получателя
+      const resp = await fetch(`/api/keys/${to}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      const { devices } = await devicesResp.json();
+      const { devices } = await resp.json();
 
       // Шифруем для каждого устройства
       const payloads = await Promise.all(devices.map(async (d: DeviceKeysBundle) => {
-        const enc = await crypto.encrypt(to, crypto.deviceIdToInt(d.deviceId), d, text);
-        return { deviceId: crypto.deviceIdToInt(d.deviceId), type: enc.type, data: enc.data };
+        const theirPreKey = fromBase64(d.preKey);
+        const sharedSecret = crypto.computeSharedSecret(theirPreKey);
+        const encrypted = crypto.encrypt(sharedSecret, text);
+        return {
+          deviceId: crypto.deviceIdToInt(d.deviceId),
+          type: 1, // libsodium
+          data: encrypted,
+          fromIdentityKey: '', // заполняется на сервере или берём из своего бандла
+        };
       }));
 
       const messageId = globalThis.crypto.randomUUID();

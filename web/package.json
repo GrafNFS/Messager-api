@@ -10,9 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@privacyresearch/libsignal-protocol-typescript": "^0.0.16",
+    "@etoe/sdk-web": "^0.2.0-alpha.0",
+    "@signalapp/libsignal-client": "^0.58.0",
     "buffer": "^6.0.3",
     "idb": "^8.0.4",
+    "libsodium-wrappers": "^0.8.4",
     "lucide-react": "^1.80.0",
     "process": "^0.11.10",
     "react": "^19.3.1",

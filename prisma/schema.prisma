@@ -87,32 +87,18 @@ model OneTimePreKey {
 
 // 2б. КЛЮЧИ НА УСТРОЙСТВО (мульти-девайс) — по одному identity-key на устройство
 model DeviceKeys {
-  userId             String
-  deviceId           String
-  identityKey        String
-  signedPreKeyId     Int
-  signedPreKeyPublic String
-  signedPreKeySig    String
-  registrationId     Int?
-  lastBundleUpdate   DateTime @default(now())
+  userId     String
+  deviceId   String
+  identityKey String   // X25519 public key (Base64)
+  preKey     String    // X25519 public key (Base64, one-time)
+  preKeyId   Int       @default(1)
+  lastBundleUpdate DateTime @default(now())
 
-  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  oneTimePreKeys DeviceOneTimePreKey[]
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, deviceId])
 }
 
-model DeviceOneTimePreKey {
-  id        String @id @default(uuid())
-  userId    String
-  deviceId  String
-  keyId     Int
-  publicKey String
-
-  keys DeviceKeys @relation(fields: [userId, deviceId], references: [userId, deviceId], onDelete: Cascade)
-
-  @@unique([userId, deviceId, keyId])
-}
 
 // 3. КОНТАКТЫ
 model Contact {

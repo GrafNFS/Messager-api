@@ -47,9 +47,9 @@ const deviceIdToInt = (deviceId: string): number => {
   if (!isNaN(n)) return n;
   let hash = 0;
   for (let i = 0; i < deviceId.length; i++) {
-    hash = ((hash << 5) - hash + deviceId.charCodeAt(i)) | 0;
+    hash = (hash * 31 + deviceId.charCodeAt(i)) & 0x7FFFFFFF;
   }
-  return (Math.abs(hash) % 16383) + 1;
+  return (hash % 16383) + 1;
 };
 
 const addSocket = (userId: string, socketId: string) => {
@@ -421,6 +421,8 @@ export const startServer = (port: number) => {
           if (e?.code === 'P2002') return;
           throw e;
         }
+
+        console.log(`📋 Delivering to ${to}, sockets: ${userSockets.get(to)?.size}, deviceIds: ${Array.from(userSockets.get(to) || []).map(sid => io.sockets.sockets.get(sid)?.data.deviceId).join(', ')}`);
 
         // Доставка: каждому онлайн-сокету — entry его устройства
         const set = userSockets.get(to);
