@@ -15,7 +15,7 @@ import {
 } from './controllers/keys.controller';
 import {
   getMyContacts, searchUsers, addContact, getMyProfile, updateMyProfile,
-  sendFriendRequest, getPendingRequests, respondToFriendRequest, getPendingCountRequests
+  sendFriendRequest, getPendingRequests, respondToFriendRequest, getPendingCountRequests, getUserProfile
 } from './controllers/user.controller';
 import {
   createGroup, getMyGroups, addGroupMember, removeGroupMember, getGroupMembers
@@ -113,7 +113,17 @@ export const startServer = (port: number) => {
   const allowed = (process.env.ALLOWED_ORIGINS || '*').split(',').map(s => s.trim());
   const corsOptions = allowed.length === 1 && allowed[0] === '*' ? {} : { origin: allowed };
 
-  app.use(helmet());
+  app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-eval'"], // ← для WASM
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      connectSrc: ["'self'", 'wss:', 'https:'],
+    },
+  },
+}));
   app.use(cors(corsOptions));
   app.use(express.json({ limit: '2mb' }));
 
@@ -137,6 +147,7 @@ export const startServer = (port: number) => {
   app.get('/api/users/search', authenticate, searchUsers);
   app.get('/api/myprofile', authenticate, getMyProfile);
   app.put('/api/myprofile', authenticate, updateMyProfile);
+  app.get('/api/users/:userId/profile', authenticate, getUserProfile);
 
   app.post('/api/contacts', authenticate, addContact);
   app.get('/api/contacts', authenticate, getMyContacts);
