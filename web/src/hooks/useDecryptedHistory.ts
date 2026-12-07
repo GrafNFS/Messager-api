@@ -83,7 +83,7 @@ export function useDecryptedHistory(chatId: string | null) {
           }
 
           try {
-            const sharedSecret = crypto.computeSharedSecret(senderPubKey!);
+            const sharedSecret = crypto.computeSharedSecretForReceiving(1, senderPubKey!);
             const text = crypto.decrypt(sharedSecret, entry.data);
             return {
               id: m.id,

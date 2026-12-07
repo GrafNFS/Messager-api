@@ -30,9 +30,11 @@ export class WebCryptoManager {
     if (existing) {
       this.identityKeyPair = existing.identityKeyPair;
       this.preKeys = new Map(existing.preKeys);
+      console.log('✅ Loaded libsodium keys from IndexedDB');
       return existing.bundle;
     }
 
+    // Генерация X25519 ключей
     this.identityKeyPair = sodium.crypto_box_keypair();
     const preKeyId = 1;
     const preKey = sodium.crypto_box_keypair();
@@ -52,17 +54,33 @@ export class WebCryptoManager {
       bundle,
     });
 
+    console.log('✅ Generated libsodium keys');
     return bundle;
   }
 
-  computeSharedSecret(theirPublicKey: Uint8Array): Uint8Array {
+  // Вычисление shared secret для отправки (мы: identity private, они: preKey public)
+  computeSharedSecretForSending(theirPreKeyB64: string): Uint8Array {
     if (!this.identityKeyPair) throw new Error('Not initialized');
-    return sodium.crypto_scalarmult(this.identityKeyPair.privateKey, theirPublicKey);
+    const theirPreKey = fromBase64(theirPreKeyB64);
+    return sodium.crypto_scalarmult(this.identityKeyPair.privateKey, theirPreKey);
   }
+
+  // Вычисление shared secret для получения (мы: preKey private, они: identity public)
+  computeSharedSecretForReceiving(myPreKeyId: number, theirIdentityKey: Uint8Array | string): Uint8Array {
+  const myPreKey = this.preKeys.get(myPreKeyId);
+  if (!myPreKey) throw new Error(`PreKey ${myPreKeyId} not found`);
+  
+  const theirKeyBytes = typeof theirIdentityKey === 'string' 
+    ? fromBase64(theirIdentityKey) 
+    : theirIdentityKey;
+    
+  return sodium.crypto_scalarmult(myPreKey.privateKey, theirKeyBytes);
+}
 
   encrypt(sharedSecret: Uint8Array, plaintext: string): string {
     const nonce = sodium.randombytes_buf(sodium.crypto_secretbox_NONCEBYTES);
     const ciphertext = sodium.crypto_secretbox_easy(plaintext, nonce, sharedSecret);
+    // Формат: nonce || ciphertext (как в Android)
     return toBase64(new Uint8Array([...nonce, ...ciphertext]));
   }
 

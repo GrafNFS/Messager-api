@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useState, useCallback, type React
 import { io, type Socket } from 'socket.io-client';
 import { getOrCreateDeviceId } from '../utils/deviceId';
 import { WebCryptoManager, type DeviceKeysBundle } from '../crypto/WebCryptoManager';
-import { fromBase64 } from '../crypto/db';
 
 export interface DecryptedMessage {
   from: string;
@@ -96,10 +95,18 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     newSocket.on('private_message', async (data: any) => {
       try {
-        if (!manager) return;
-        // data.payload.data = encrypted, data.fromIdentityKey = sender's identity key
-        const sharedSecret = manager.computeSharedSecret(fromBase64(data.fromIdentityKey));
-        const text = manager.decrypt(sharedSecret, data.payload.data);
+        // Получаем identity key отправителя с сервера
+        if (!crypto) return;
+        const token = localStorage.getItem('auth_token');
+        const resp = await fetch(`/api/keys/${data.from}/identity`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const { identityKey } = await resp.json();
+        
+        // Вычисляем shared secret (наш preKey private + их identity public)
+        const sharedSecret = crypto.computeSharedSecretForReceiving(1, identityKey);
+        const text = crypto.decrypt(sharedSecret, data.payload.data);
+        
         setMessages(prev => [...prev, {
           from: data.from,
           fromDeviceId: data.fromDeviceId || '1',
@@ -134,14 +141,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
       // Шифруем для каждого устройства
       const payloads = await Promise.all(devices.map(async (d: DeviceKeysBundle) => {
-        const theirPreKey = fromBase64(d.preKey);
-        const sharedSecret = crypto.computeSharedSecret(theirPreKey);
+        const sharedSecret = crypto.computeSharedSecretForSending(d.preKey);
         const encrypted = crypto.encrypt(sharedSecret, text);
         return {
           deviceId: crypto.deviceIdToInt(d.deviceId),
           type: 1, // libsodium
           data: encrypted,
-          fromIdentityKey: '', // заполняется на сервере или берём из своего бандла
         };
       }));
 
