@@ -142,7 +142,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     const payloads = await Promise.all(devices.map(async (d: DeviceKeysBundle) => {
       const sharedSecret = crypto.computeSharedSecretForSending(d.preKey);
-      const encrypted = crypto.encrypt(sharedSecret, text);
+      const messageContent = { text, replyToMessageId: null, replyToSenderName: null, replyToContent: null };
+      const encrypted = crypto.encrypt(sharedSecret, JSON.stringify(messageContent));
       return {
         deviceId: crypto.deviceIdToInt(d.deviceId),
         type: 1,
