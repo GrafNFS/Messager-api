@@ -5,6 +5,7 @@ import { WebCryptoManager, type DeviceKeysBundle } from '../crypto/WebCryptoMana
 
 export interface DecryptedMessage {
   from: string;
+  to: string;
   fromDeviceId: string;
   text: string;
   messageId: string;
@@ -109,7 +110,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         
         setMessages(prev => [...prev, {
           from: data.from,
-          fromDeviceId: data.fromDeviceId || '1',
+          fromDeviceId: crypto.deviceIdToInt(data.fromDeviceId).toString(),
+          to: userId,
           text,
           messageId: data.messageId,
           timestamp: data.timestamp,
@@ -129,35 +131,48 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   }, [socket]);
 
   const sendMessage = useCallback(async (to: string, text: string) => {
-    if (!crypto || !socket?.connected) return false;
-    try {
-      const token = localStorage.getItem('auth_token');
-      
-      // Получаем ключи устройств получателя
-      const resp = await fetch(`/api/keys/${to}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const { devices } = await resp.json();
+  if (!crypto || !socket?.connected) return false;
+  try {
+    const token = localStorage.getItem('auth_token');
+    
+    const resp = await fetch(`/api/keys/${to}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const { devices } = await resp.json();
 
-      // Шифруем для каждого устройства
-      const payloads = await Promise.all(devices.map(async (d: DeviceKeysBundle) => {
-        const sharedSecret = crypto.computeSharedSecretForSending(d.preKey);
-        const encrypted = crypto.encrypt(sharedSecret, text);
-        return {
-          deviceId: crypto.deviceIdToInt(d.deviceId),
-          type: 1, // libsodium
-          data: encrypted,
-        };
-      }));
+    const payloads = await Promise.all(devices.map(async (d: DeviceKeysBundle) => {
+      const sharedSecret = crypto.computeSharedSecretForSending(d.preKey);
+      const encrypted = crypto.encrypt(sharedSecret, text);
+      return {
+        deviceId: crypto.deviceIdToInt(d.deviceId),
+        type: 1,
+        data: encrypted,
+      };
+    }));
 
-      const messageId = globalThis.crypto.randomUUID();
-      socket.emit('private_message', { to, messageId, typeMsg: 'text', payloads, plaintext: text, });
-      return true;
-    } catch (e) {
-      console.error('Send failed:', e);
-      return false;
-    }
-  }, [crypto, socket]);
+    const messageId = globalThis.crypto.randomUUID();
+    socket.emit('private_message', { to, messageId, typeMsg: 'text', payloads });
+    
+    // ✅ Локально добавляем своё сообщение для мгновенного отображения
+    setMessages((prev) => [
+      ...prev,
+      {
+        from: userId,
+        to,
+        fromDeviceId: crypto.getDeviceId(),
+        text, // ✅ Текст известен локально
+        messageId,
+        timestamp: Date.now(),
+        isOffline: false,
+      },
+    ]);
+    
+    return true;
+  } catch (e) {
+    console.error('Send failed:', e);
+    return false;
+  }
+}, [crypto, socket, userId]);
 
   return (
     <SocketContext.Provider value={{

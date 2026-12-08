@@ -56,10 +56,16 @@ export const getDevicesBundle = async (req: AuthRequest, res: Response) => {
 export const getIdentityKey = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.params.userId as string;
+    const deviceId = req.query.deviceId as string; // '5158' или 'web-e154570e...'
+    
     const dk = await prisma.deviceKeys.findFirst({
-      where: { userId },
+      where: { 
+        userId,
+        deviceId: deviceId || undefined // точное совпадение
+      },
       select: { identityKey: true },
     });
+    
     if (!dk) return res.status(404).json({ error: 'Keys not found' });
     res.json({ identityKey: dk.identityKey });
   } catch (error) {

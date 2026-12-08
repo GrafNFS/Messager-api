@@ -18,7 +18,7 @@ export interface DecryptedHistoryMessage {
 export function useDecryptedHistory(chatId: string | null) {
     const [messages, setMessages] = useState<DecryptedHistoryMessage[]>([]);
     const [loading, setLoading] = useState(false);
-    const { crypto, socket } = useSocket();
+    const { crypto, messages: liveMessages } = useSocket();
 
     const load = useCallback(async () => {
         if (!chatId || !crypto) return;
@@ -130,49 +130,29 @@ export function useDecryptedHistory(chatId: string | null) {
 
     // Подписка на новые сообщения — добавляем в конец, а не перезагружаем всё
     useEffect(() => {
-        if (!socket || !chatId) return;
+    if (!chatId) return;
+    const myId = localStorage.getItem('user_id') || '';
 
-        const handleNewMessage = async (data: any) => {
-            // Проверяем, что сообщение для текущего чата
-            const isForThisChat = data.from === chatId || data.to === chatId;
-            if (!isForThisChat) return;
+    const newOnes = liveMessages.filter(
+        (lm) =>
+        (lm.from === chatId || lm.to === chatId) &&
+        !messages.some((m) => m.id === lm.messageId)
+    );
 
-            // Проверяем, нет ли уже этого сообщения в списке
-            const exists = messages.some((m) => m.id === data.messageId);
-            if (exists) return;
-
-            // Пытаемся расшифровать и добавить в конец
-            const myId = localStorage.getItem('user_id') || '';
-            const isMine = data.from === myId;
-
-            let text = '[новое сообщение]';
-
-            // Проверяем plaintext
-            if (data.plaintext) {
-                text = data.plaintext;
-            } else if (data.payload?.data?.text) {
-                text = data.payload.data.text;
-            } else if (data.payload?.text) {
-                text = data.payload.text;
-            }
-
-            const newMsg: DecryptedHistoryMessage = {
-                id: data.messageId,
-                senderId: data.from,
-                text,
-                timestamp: data.timestamp || Date.now(),
-                delivered: true,
-                isMine,
-            };
-
-            setMessages((prev) => [...prev, newMsg]);
-        };
-
-        socket.on('private_message', handleNewMessage);
-        return () => {
-            socket.off('private_message', handleNewMessage);
-        };
-    }, [socket, chatId, messages]);
+    if (newOnes.length > 0) {
+        setMessages((prev) => [
+        ...prev,
+        ...newOnes.map((lm) => ({
+            id: lm.messageId,
+            senderId: lm.from,
+            text: lm.text,
+            timestamp: lm.timestamp,
+            delivered: true,
+            isMine: lm.from === myId,
+        })),
+        ]);
+    }
+    }, [liveMessages, chatId]);
 
     return { messages, loading };
 }
