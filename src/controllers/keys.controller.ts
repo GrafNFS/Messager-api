@@ -4,6 +4,16 @@ import { AuthRequest } from '../middleware/auth';
 
 const prisma = new PrismaClient();
 
+const deviceIdToInt = (deviceId: string): number => {
+  const n = parseInt(deviceId, 10);
+  if (!isNaN(n)) return n;
+  let hash = 0;
+  for (let i = 0; i < deviceId.length; i++) {
+    hash = (hash * 31 + deviceId.charCodeAt(i)) & 0x7FFFFFFF;
+  }
+  return (hash % 16383) + 1;
+};
+
 // Загрузка публичных ключей (libsodium: X25519)
 export const uploadKeys = async (req: AuthRequest, res: Response) => {
   try {

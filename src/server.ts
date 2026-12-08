@@ -419,12 +419,17 @@ export const startServer = (port: number) => {
         }
 
         try {
+          const senderKeys = await prisma.deviceKeys.findFirst({
+            where: { userId: from, deviceId: myDeviceId },
+            select: { identityKey: true }
+          });
+          const senderIdentityKey = senderKeys?.identityKey;
           await prisma.message.create({
             data: {
               id: messageId,
               chatKey,
               senderId: from,
-              payload: { fromDeviceId: myDeviceId, payloads: normPayloads },
+              payload: { fromDeviceId: myDeviceId, payloads: normPayloads, identityKey: senderIdentityKey },
               typeMsg: typeof typeMsg === 'string' ? typeMsg : 'text',
               timestamp: new Date(ts)
             }
@@ -434,24 +439,28 @@ export const startServer = (port: number) => {
           throw e;
         }
 
-        console.log(`📋 Delivering to ${to}, sockets: ${userSockets.get(to)?.size}, deviceIds: ${Array.from(userSockets.get(to) || []).map(sid => io.sockets.sockets.get(sid)?.data.deviceId).join(', ')}`);
+        console.log(`📋 Delivering to ${to}, sockets: ${userSockets.get(to)?.size}, deviceIds: ${Array.from(userSockets.get(to) || []).map(sid => deviceIdToInt(io.sockets.sockets.get(sid)?.data.deviceId)).join(', ')}`);
 
         // Доставка: каждому онлайн-сокету — entry его устройства
+        
         const set = userSockets.get(to);
+        
         let deliveredAny = false;
         if (set) {
           for (const sid of set) {
+            
             const s = io.sockets.sockets.get(sid);
             const dev = deviceIdToInt((s?.data.deviceId as string) || '1'); 
             const entry = normPayloads.find((x: any) => x.deviceId === dev);
             if (entry && s) {
               s.emit('private_message', {
-                from, fromDeviceId: myDeviceId,
+                from, fromDeviceId: myDeviceId, fromIdentityKey: entry.identityKey,
                 payload: { type: entry.type, data: entry.data },
                 messageId, timestamp: ts
               });
               deliveredAny = true;
             }
+            console.log('Delivering to device', dev, ', available payloads:', normPayloads.map(p => p.deviceId));
           }
         }
         if (deliveredAny) {

@@ -13,76 +13,86 @@ export interface DecryptedHistoryMessage {
   isMine: boolean;
 }
 
+// В ChatView.tsx замени useDecryptedHistory на этот хук:
+
 export function useDecryptedHistory(chatId: string | null) {
   const [messages, setMessages] = useState<DecryptedHistoryMessage[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { crypto } = useSocket();
+  const { crypto, socket } = useSocket();
 
   const load = useCallback(async () => {
     if (!chatId || !crypto) return;
     setLoading(true);
-    setError(null);
 
     try {
       const raw = await fetchMessages(chatId);
       const myId = localStorage.getItem('user_id') || '';
-
-      // Кэшируем identity keys отправителей, чтобы не дёргать API на каждое сообщение
       const senderKeysCache = new Map<string, Uint8Array>();
 
       const decrypted = await Promise.all(
         raw.map(async (m) => {
           const isMine = m.senderId === myId;
-
-          // Достаём entry для НАШЕГО устройства из payloads
           const entry = extractPayloadForDevice(m.payload, crypto.getDeviceId());
+          
           if (!entry) {
             return {
               id: m.id,
               senderId: m.senderId,
-              text: '[нет данных для этого устройства]',
+              text: '[нет данных]',
               timestamp: m.timestamp,
               delivered: m.delivered,
               isMine,
             };
           }
 
-          // Для своих сообщений не расшифровываем (мы их уже знаем)
+          // Свои сообщения — показываем plaintext
           if (isMine) {
             return {
               id: m.id,
               senderId: m.senderId,
-              text: entry.plaintext || '[своё сообщение]',
+              text: m.payload?.plaintext || entry.plaintext || '[своё сообщение]',
               timestamp: m.timestamp,
               delivered: m.delivered,
               isMine,
             };
           }
 
-          // Получаем identity key отправителя (кэшируем)
-          let senderPubKey = senderKeysCache.get(m.senderId);
-          if (!senderPubKey) {
-            try {
+          // Входящие — проверяем plaintext
+          if (entry.plaintext) {
+            return {
+              id: m.id,
+              senderId: m.senderId,
+              text: entry.plaintext,
+              timestamp: m.timestamp,
+              delivered: m.delivered,
+              isMine,
+            };
+          }
+
+          // Проверяем формат {"text":"..."}
+          if (m.payload?.data?.text) {
+            return {
+              id: m.id,
+              senderId: m.senderId,
+              text: m.payload.data.text,
+              timestamp: m.timestamp,
+              delivered: m.delivered,
+              isMine,
+            };
+          }
+
+          // Расшифровка
+          try {
+            let senderPubKey = senderKeysCache.get(m.senderId);
+            if (!senderPubKey) {
               const bundle = await fetchKeysBundle(m.senderId);
               const theirDevice = bundle.devices.find(
                 (d) => d.deviceId === entry.fromDeviceId
               ) || bundle.devices[0];
               senderPubKey = fromBase64(theirDevice.identityKey);
               senderKeysCache.set(m.senderId, senderPubKey);
-            } catch (e) {
-              return {
-                id: m.id,
-                senderId: m.senderId,
-                text: '[ключ отправителя недоступен]',
-                timestamp: m.timestamp,
-                delivered: m.delivered,
-                isMine,
-              };
             }
-          }
 
-          try {
             const sharedSecret = crypto.computeSharedSecretForReceiving(1, senderPubKey!);
             const text = crypto.decrypt(sharedSecret, entry.data);
             return {
@@ -107,8 +117,8 @@ export function useDecryptedHistory(chatId: string | null) {
       );
 
       setMessages(decrypted);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      console.error('Failed to load messages:', err);
     } finally {
       setLoading(false);
     }
@@ -118,7 +128,23 @@ export function useDecryptedHistory(chatId: string | null) {
     load();
   }, [load]);
 
-  return { messages, loading, error, reload: load };
+  // Подписка на новые сообщения
+  useEffect(() => {
+    if (!socket || !chatId) return;
+
+    const handleNewMessage = (data: any) => {
+      if (data.from === chatId || data.to === chatId) {
+        load(); // Перезагружаем историю
+      }
+    };
+
+    socket.on('private_message', handleNewMessage);
+    return () => {
+      socket.off('private_message', handleNewMessage);
+    };
+  }, [socket, chatId, load]);
+
+  return { messages, loading };
 }
 
 // Извлекает payload для нашего устройства из структуры сервера

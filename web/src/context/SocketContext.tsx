@@ -151,7 +151,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       }));
 
       const messageId = globalThis.crypto.randomUUID();
-      socket.emit('private_message', { to, messageId, typeMsg: 'text', payloads });
+      socket.emit('private_message', { to, messageId, typeMsg: 'text', payloads, plaintext: text, });
       return true;
     } catch (e) {
       console.error('Send failed:', e);
