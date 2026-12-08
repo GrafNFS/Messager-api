@@ -107,12 +107,20 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         // Вычисляем shared secret (наш preKey private + их identity public)
         const sharedSecret = crypto.computeSharedSecretForReceiving(1, identityKey);
         const text = crypto.decrypt(sharedSecret, data.payload.data);
+
+        let displayText = text;
+        try {
+          const parsed = JSON.parse(text);
+          displayText = parsed.text || text;
+        } catch (e) {
+          // Не JSON, оставляем как есть
+        }
         
         setMessages(prev => [...prev, {
           from: data.from,
           fromDeviceId: crypto.deviceIdToInt(data.fromDeviceId).toString(),
           to: userId,
-          text,
+          text: displayText,
           messageId: data.messageId,
           timestamp: data.timestamp,
           isOffline: !!data.isOffline,
